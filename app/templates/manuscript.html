@@ -143,4 +143,124 @@
   </div>
 {% endfor %}
 {% endif %}
+
+<!-- 讲义排版（双面 A4） -->
+{% if proof %}
+<h3>⑤ 讲义排版（双面 A4，每面可用 {{ side_capacity }} 毫米）</h3>
+<p class="small muted">
+  只有已签样的图可印；同一张图的合绘主图与拆出小图必在同一张纸上，主图在正面，
+  小图可分到两面。每面每用到一张图，留 {{ header_mm }} 毫米放该图的图号与图例（每图每面只留一次）。
+  图高填 1–{{ side_capacity }} 的整数毫米；超过 {{ panel_limit }} 毫米（{{ side_capacity }}−{{ header_mm }}）
+  的面板连本图的图号图例都放不下，会被判为排不下并停印。系统自动寻找用纸最少的排法。
+</p>
+<form method="post" action="{{ url_for('main.save_print_plan', manuscript_id=m.id) }}">
+  <table>
+    <thead>
+      <tr>
+        <th style="width:46px">印</th>
+        <th style="width:150px">图</th>
+        <th>图高（整数毫米）</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for info in print_infos %}
+      {% set stored = print_plan.heights.get(info.id|string) if print_plan else none %}
+      <tr>
+        <td>
+          <input type="checkbox" name="select_{{ info.id }}"
+            {% if not info.approved %}disabled{% endif %}
+            {% if info.id in (print_plan.selected if print_plan else []) %}checked{% endif %}>
+        </td>
+        <td>
+          {{ info.name }}
+          {% if info.approved %}<span class="tag signed">已签样</span>
+          {% else %}<span class="tag">未签样，不可印</span>{% endif %}
+        </td>
+        <td>
+          <label>合绘主图
+            <input class="yval" type="number" min="1" max="{{ side_capacity }}"
+              name="h_main_{{ info.id }}"
+              value="{{ stored.main if stored else 120 }}"> 毫米
+          </label>
+          {% for small in info.smalls %}
+            <label style="margin-left:14px">拆出小图「{{ small.name }}」
+              <input class="yval" type="number" min="1" max="{{ side_capacity }}"
+                name="h_small_{{ info.id }}_{{ small.series_id }}"
+                value="{{ stored.smalls.get(small.series_id|string) if stored else 80 }}"> 毫米
+            </label>
+          {% else %}
+            <span class="muted" style="margin-left:14px">（本图无拆出小图）</span>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p style="margin-bottom:4px">
+    <button type="submit">排版（最小化用纸）</button>
+  </p>
+</form>
+
+{% if print_plan %}
+  {% if plan_stale %}
+    <div class="flash error">
+      上次排版之后校样已更新或图的签样状态发生变化，请重新排版后再打印。
+    </div>
+  {% endif %}
+  {% if not print_plan.ok %}
+    <div class="conflict">
+      <strong>停印：以下图即使单用一张纸也排不下，请调低图高后重新排版。</strong>
+      <ul>
+        {% for b in print_plan.blocked %}
+        <li>
+          <strong>{{ b.chart_name }}</strong>（ID：{{ b.chart_id }}）
+          <ul>
+            {% for reason in b.reasons %}<li class="small">{{ reason }}</li>{% endfor %}
+          </ul>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% else %}
+    <div class="flash ok">
+      排版 #{{ m.id }}-{{ print_plan.proof_id }}：勾取
+      {{ print_plan.selected | length }} 张图，共需
+      <strong>{{ print_plan.sheet_count }}</strong> 张 A4 纸
+      （{{ print_plan.sheet_count * 2 }} 个版面，空背面也保留）。
+      <a class="btn" style="margin-left:10px"
+         href="{{ url_for('main.print_sheets', manuscript_id=m.id) }}">
+        打开按张号排列的正反面预览并打印
+      </a>
+    </div>
+    <table>
+      <thead>
+        <tr><th>张号</th><th>正面</th><th>背面</th></tr>
+      </thead>
+      <tbody>
+      {% for sheet in print_plan.sheets %}
+        <tr>
+          <td>第 {{ sheet.sheet_no }} 张</td>
+          <td>
+            {% if sheet.front.items %}
+              图 {{ sheet.front.chart_ids | join('、') }}；
+              图号图例 {{ sheet.front.header_mm }} 毫米 +
+              绘图区 {{ sheet.front.panel_mm }} 毫米 =
+              已用 {{ sheet.front.used_mm }} / {{ side_capacity }} 毫米
+            {% else %}<span class="muted">空白</span>{% endif %}
+          </td>
+          <td>
+            {% if sheet.back.items %}
+              图 {{ sheet.back.chart_ids | join('、') }}；
+              图号图例 {{ sheet.back.header_mm }} 毫米 +
+              绘图区 {{ sheet.back.panel_mm }} 毫米 =
+              已用 {{ sheet.back.used_mm }} / {{ side_capacity }} 毫米
+            {% else %}<span class="muted">空白（保留空背面）</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+{% endif %}
+{% endif %}
 {% endblock %}

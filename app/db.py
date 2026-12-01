@@ -68,7 +68,28 @@ CREATE TABLE IF NOT EXISTS chart_freeze (
     signed_at   TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (chart_id, series_id)
 );
+
+CREATE TABLE IF NOT EXISTS print_plan (
+    manuscript_id  INTEGER PRIMARY KEY
+                   REFERENCES manuscript(id) ON DELETE CASCADE,
+    proof_id       INTEGER,
+    updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    payload        TEXT NOT NULL
+);
 """
+
+# Tables added after the first release; existing databases created before the
+# print feature do not get them through CREATE TABLE IF NOT EXISTS alone, so
+# the app applies the missing statements on startup.
+MIGRATIONS = (
+    """CREATE TABLE IF NOT EXISTS print_plan (
+        manuscript_id  INTEGER PRIMARY KEY
+                       REFERENCES manuscript(id) ON DELETE CASCADE,
+        proof_id       INTEGER,
+        updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+        payload        TEXT NOT NULL
+    )""",
+)
 
 
 _DEFAULT_PATH = None
@@ -100,6 +121,8 @@ def init_db(path=None):
         ).fetchone()
         if not already:
             conn.executescript(SCHEMA)
+        for statement in MIGRATIONS:
+            conn.execute(statement)
         conn.commit()
 
 
@@ -282,3 +305,30 @@ def write_freeze(conn, chart_id, proof_id, styles, extracted):
                VALUES (?, ?, ?, ?, ?)""",
             (chart_id, sid, proof_id, 1 if sid in extracted else 0, style),
         )
+
+
+# ---------- print plans ----------
+
+def get_print_plan(conn, manuscript_id):
+    row = conn.execute(
+        "SELECT * FROM print_plan WHERE manuscript_id = ?",
+        (manuscript_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    payload = json.loads(row["payload"])
+    payload["updated_at"] = row["updated_at"]
+    payload["stored_proof_id"] = row["proof_id"]
+    return payload
+
+
+def save_print_plan(conn, manuscript_id, proof_id, payload):
+    conn.execute(
+        """INSERT INTO print_plan (manuscript_id, proof_id, payload)
+           VALUES (?, ?, ?)
+           ON CONFLICT(manuscript_id) DO UPDATE SET
+               proof_id = excluded.proof_id,
+               payload = excluded.payload,
+               updated_at = datetime('now')""",
+        (manuscript_id, proof_id, json.dumps(payload, ensure_ascii=False)),
+    )

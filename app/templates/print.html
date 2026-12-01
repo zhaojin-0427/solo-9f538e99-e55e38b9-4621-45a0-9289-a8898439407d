@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{{ m.name }} · A4 讲义打印预览</title>
+  <style>
+    :root { --ink:#111; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Noto Serif CJK SC", "Songti SC",
+           "SimSun", Georgia, serif; color: var(--ink); background: #e9e9e6; }
+    .toolbar {
+      position: sticky; top: 0; z-index: 5; background: var(--ink);
+      color: #fff; padding: 10px 20px; display: flex; gap: 18px;
+      align-items: center; font-size: 13px;
+    }
+    .toolbar a { color: #fff; text-decoration: underline; }
+    .toolbar button {
+      border: 1px solid #fff; background: #fff; color: #111;
+      padding: 5px 16px; font-size: 13px; cursor: pointer;
+      font-family: inherit;
+    }
+    .sheets { padding: 22px; display: flex; flex-direction: column;
+              gap: 26px; align-items: center; }
+    .sheet { display: flex; gap: 18px; align-items: flex-start; }
+    .a4 {
+      width: 210mm; height: 297mm; background: #fff;
+      padding: 18.5mm 18mm; position: relative;
+      box-shadow: 0 2px 10px rgba(0,0,0,.25);
+      display: flex; flex-direction: column;
+    }
+    /* Usable column: 174 mm wide; every side may use at most 260 mm.
+       No vertical margins: the solver measures only the 24 mm legend bands
+       plus the requested panel heights, so any CSS gap would add uncounted
+       millimetres and could push a full 260 mm side onto a second page. */
+    .side-content { width: 174mm; }
+    .side-tag {
+      position: absolute; top: 4mm; right: 6mm; font-size: 11px;
+      color: #777; border: 1px solid #bbb; padding: 1px 8px;
+    }
+    .side-tag.back { color: #a33; border-color: #d99; }
+    .empty-note {
+      margin-top: 90mm; text-align: center; color: #999; font-size: 13px;
+      border: 1px dashed #bbb; padding: 26px 0;
+    }
+    .legend-band svg, .panel svg { display: block; }
+    .legend-band, .panel, .group { margin: 0; padding: 0; }
+
+    @page { size: A4; margin: 0; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none; }
+      .sheets { padding: 0; gap: 0; display: block; }
+      .sheet { display: block; }
+      .a4 {
+        box-shadow: none; margin: 0;
+        page-break-after: always; break-after: page;
+        page-break-inside: avoid; break-inside: avoid;
+      }
+      .sheet:last-child .a4:last-child {
+        page-break-after: auto; break-after: auto;
+      }
+      .side-tag, .empty-note { visibility: hidden; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>{{ m.name }} · A4 双面讲义（共 {{ plan.sheet_count }} 张纸 /
+      {{ plan.sheet_count * 2 }} 个版面）</strong>
+    <span>每面可用 {{ plan.side_capacity_mm }} 毫米，图号图例每图每面
+      {{ plan.header_mm }} 毫米</span>
+    <button type="button" onclick="window.print()">打印 / 另存 PDF</button>
+    <a href="{{ url_for('main.manuscript', manuscript_id=m.id) }}">← 回稿件页</a>
+  </div>
+
+  <div class="sheets">
+    {% for page in pages %}
+    <div class="sheet">
+      <div class="a4 front">
+        <span class="side-tag">第 {{ page.sheet_no }} 张 · 正面</span>
+        <div class="side-content">
+          {% if page.front %}
+            {% for group in page.front.groups %}
+            <div class="group">
+              <div class="legend-band">{{ group.legend_svg | safe }}</div>
+              {% for svg in group.panel_svgs %}
+              <div class="panel">{{ svg | safe }}</div>
+              {% endfor %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="empty-note">本面空白</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="a4 back">
+        <span class="side-tag back">第 {{ page.sheet_no }} 张 · 背面</span>
+        <div class="side-content">
+          {% if page.back %}
+            {% for group in page.back.groups %}
+            <div class="group">
+              <div class="legend-band">{{ group.legend_svg | safe }}</div>
+              {% for svg in group.panel_svgs %}
+              <div class="panel">{{ svg | safe }}</div>
+              {% endfor %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="empty-note">本面空白（空背面随张保留，打印时不删页）</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</body>
+</html>
